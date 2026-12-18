@@ -1,0 +1,28 @@
+# Dependencies and generated extension builds
+node_modules/
+/dist/
+/release/
+*.crx
+
+# Local credentials and extension signing keys
+.env
+.env.*
+!.env.example
+*.pem
+client_secret_*.json
+
+# Build, test, and packaging caches
+.vite/
+coverage/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+npm-debug.log*
+
+# Local editor and OS files
+.idea/
+.vscode/*.local.json
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - run: npm test
+      - name: Build and verify release ZIP
+        run: npm run zip -- "$GITHUB_REF_NAME"
+      - name: Publish tester download
+        uses: softprops/action-gh-release@v2
+        with:
+          name: X Media Library ${{ github.ref_name }}
+          files: release/x-media-library-${{ github.ref_name }}.zip
+          fail_on_unmatched_files: true
+          body: |
+            Download **x-media-library-${{ github.ref_name }}.zip** from Assets and extract it into a folder you can keep.
+            In Chrome, open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`.
+            Sign in to X, open [Likes](https://x.com/i/history/likes) or [Bookmarks](https://x.com/i/history), and click the floating picture button to scan.
