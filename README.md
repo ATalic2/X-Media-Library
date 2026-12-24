@@ -2,22 +2,6 @@
 
 X Media Library is a Chromium extension that collects photos, GIFs, and videos from your X Likes and Bookmarks. Review them in a gallery, sort them into folders, and download the files to your computer.
 
-## Install a GitHub release
-
-Download `x-media-library-v1.0.0.zip` (or the matching ZIP for a newer version) from the release’s **Assets**. Extract it into a folder you can keep. In Chrome, open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the extracted folder containing `manifest.json`. The **Source code** archives contain the development project and require a build.
-
-## Build and install from source
-
-From the project directory, run:
-
-```sh
-npm ci
-npm test
-npm run build
-```
-
-Open your browser’s extensions page, enable **Developer mode**, click **Load unpacked**, and select the generated `dist` folder. After a rebuild, click **Reload** on the extension card and refresh any open X and gallery tabs.
-
 ## Scan your Likes or Bookmarks
 
 1. Sign in to X and open [Bookmarks](https://x.com/i/history) or [Likes](https://x.com/i/history/likes). For a first scan, choose a tab containing at least one post with a photo.
@@ -41,16 +25,3 @@ You can remove several items from the collection at once and undo the removal fo
 - **Videos** can be saved when the post exposes a direct MP4 URL. Posts that expose only a `blob:` video stream are skipped for video collection.
 
 Collection records, folder handles, assignments, download history, and pending GIF conversions live in the browser’s IndexedDB. The gallery loads ordinary thumbnails from X and releases converted GIF previews when their cards leave the viewport. After a GIF is saved to disk, its temporary conversion is removed from browser storage.
-
-## Create a GitHub release
-
-With Node.js 22 and Python 3.8+ installed, run `npm ci`, `npm test`, and `npm run zip` to build and verify the ZIP locally. The archive is written to `release/`.
-
-To publish, commit and push the project (including `.github/workflows/release.yml`) to its GitHub repository. Tag the release commit with the version in both `package.json` and `public/manifest.json`, prefixed with `v`. For version 1.0.0:
-
-```sh
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-GitHub Actions tests the tagged code, builds the extension, and attaches the verified ZIP and installation instructions to the GitHub release. Share that release page with your tester. For a private repository, the tester needs read access.
