@@ -21,7 +21,7 @@ You can remove several items from the collection at once and undo the removal fo
 ## Supported media and storage
 
 - **Photos** download from X’s image server at the original size (`name=orig`).
-- **GIFs** are converted from X’s MP4 source one at a time, at the source dimensions using the MP4 frame timing, rounded to the nearest GIF timing unit (10 ms). Frames with up to 256 distinct RGB colors retain those colors exactly. For more colorful frames, selective dithering smooths gradients and can increase file size. Conversion supports up to 300 million pixels across all frames (width x height x frame count). Long, slow animations can fit within this limit. For GIFs saved as MP4 by an older version, **Convert saved MP4 to GIF** in History writes a GIF beside the existing MP4.
+- **GIFs** are saved as looping GIF files.
 - **Videos** can be saved when the post exposes a direct MP4 URL. Posts that expose only a `blob:` video stream are skipped for video collection.
 
 Collection records, folder handles, assignments, download history, and pending GIF conversions live in the browser’s IndexedDB. The gallery loads ordinary thumbnails from X and releases converted GIF previews when their cards leave the viewport. After a GIF is saved to disk, its temporary conversion is removed from browser storage.
