@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { scanFolderTree } from './folderTree';
-import type { FolderRecord, RootRecord } from './types';
+import { scanFolderTree } from '../src/gallery/folderTree';
+import type { FolderRecord, RootRecord } from '../src/shared/types';
 
 function directory(name: string, children: Record<string, FileSystemHandle> = {}) {
   const handle = {
@@ -23,6 +23,7 @@ describe('scanFolderTree', () => {
     const base: FolderRecord = { id: 'base', name: 'Saved Pictures', rootId: 'root', path: [], order: 0, isDefault: true };
     const existing: FolderRecord = { id: 'characters', name: 'Characters', rootId: 'root', path: ['Characters'], order: 1, color: '#123456', hidden: true };
     const result = await scanFolderTree(root, [base, existing]);
+
     expect(result).toHaveLength(3);
     expect(result.find(folder => folder.id === 'characters')).toMatchObject({ color: '#123456', hidden: true, available: true });
     expect(result.find(folder => folder.path.join('/') === 'Characters/Azrael')).toMatchObject({ name: 'Azrael', available: true });
@@ -32,6 +33,7 @@ describe('scanFolderTree', () => {
   it('marks missing folders unavailable while keeping their IDs', async () => {
     const root: RootRecord = { id: 'root', name: 'Saved Pictures', handle: directory('Saved Pictures') };
     const old: FolderRecord = { id: 'old', name: 'Gone', rootId: 'root', path: ['Gone'], order: 1, hidden: true };
+
     expect(await scanFolderTree(root, [old])).toEqual([{ ...old, available: false }]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAllowedXRoute } from './routes';
+import { isAllowedXRoute } from '../src/popup/routes';
 
 describe('X page scope', () => {
   it('allows only the two History pages', () => {

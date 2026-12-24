@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { addImages, folders as loadFolders, get, getGif, hasGif, history as loadHistory, images as loadImages, pruneGifCache, put, putGif, removeImagesFromCollection, roots as loadRoots, updateHistoryAndClearGif } from './db';
+import { addImages, folders as loadFolders, get, getGif, hasGif, history as loadHistory, images as loadImages, pruneGifCache, put, putGif, removeImagesFromCollection, roots as loadRoots, updateHistoryAndClearGif } from '../shared/db';
 import { downloadBatch, uniqueFilename, type Progress } from './download';
 import { convertMp4ToGif } from './gif';
 import { FolderSidebar, type Confirmation } from './FolderSidebar';
 import { destinationColor, destinationLabel } from './folderPresentation';
-import { CARD_DRAG_TYPE, draggedCardIds } from './cardDrag';
-import type { FolderRecord, HistoryRecord, ImageRecord, RootRecord } from './types';
+import { CARD_DRAG_TYPE, draggedCardIds, setCardDragPreview } from './cardDrag';
+import type { FolderRecord, HistoryRecord, ImageRecord, RootRecord } from '../shared/types';
 import './style.css';
 
 function historyLocation(item: HistoryRecord, folders: FolderRecord[], roots: RootRecord[]) {
   if (item.rootName) return [item.rootName, ...(item.folderPath || [])].join(' / ');
+
   const folder = folders.find(candidate => candidate.id === item.folderId) || folders.find(candidate => candidate.name === item.folderName);
   return folder ? destinationLabel(folder, roots) : item.folderName;
 }
@@ -26,17 +27,22 @@ function Thumbnail({ image, gifReady = false, playGifSource = false }: { image: 
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
+
     const observer = new IntersectionObserver(entries => setVisible(entries[0].isIntersecting), { rootMargin: '200px' });
     observer.observe(node);
+
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
     if (!gifReady || !visible || image.mediaType !== 'gif') { setGifUrl(''); return; }
+
     let active = true;
     let objectUrl = '';
     void getGif(image.mediaId).then(blob => { if (active && blob) { objectUrl = URL.createObjectURL(blob); setGifUrl(objectUrl); } });
+
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [gifReady, visible, image.mediaId, image.mediaType]);
+
   return <div ref={ref} className="thumb">{gifReady && gifUrl ? <img src={gifUrl} loading="lazy" alt={`GIF by ${image.author}`}/> : image.mediaType === 'gif' && playGifSource && visible ? <video src={image.originalUrl} poster={image.previewUrl || undefined} preload="metadata" autoPlay loop muted playsInline/> : image.previewUrl ? <img src={image.previewUrl} loading="lazy" alt={`Media by ${image.author}`}/> : visible && image.mediaType === 'video' ? <video src={image.originalUrl} preload="metadata" muted/> : null}{image.mediaType && image.mediaType !== 'image' && <span className="media-type">{image.mediaType === 'gif' ? 'GIF' : 'Video'}</span>}</div>;
 }
 
@@ -82,9 +88,11 @@ function useGifConversions(images: ImageRecord[]) {
           if (!(await hasGif(item.mediaId))) {
             const controller = new AbortController(); active.current = controller;
             setProgress(previous => ({ ...previous, [item.mediaId]: { status: 'converting', percent: 0 } }));
+
             const blob = await convertMp4ToGif(item.originalUrl, controller.signal, percent => {
               if (mounted.current) setProgress(previous => previous[item.mediaId]?.percent === percent ? previous : { ...previous, [item.mediaId]: { status: 'converting', percent } });
             });
+
             if (!mounted.current || !(await get<ImageRecord>('images', item.mediaId))) continue;
             await putGif(item.mediaId, blob);
           }
@@ -95,6 +103,7 @@ function useGifConversions(images: ImageRecord[]) {
       }
     } finally { running.current = false; }
   };
+
   useEffect(() => {
     const current = new Set(images.map(item => item.mediaId));
     for (const id of queued.current) if (!current.has(id)) queued.current.delete(id);
@@ -102,6 +111,7 @@ function useGifConversions(images: ImageRecord[]) {
       const ids = Object.keys(previous);
       return ids.every(id => current.has(id)) ? previous : Object.fromEntries(ids.filter(id => current.has(id)).map(id => [id, previous[id]]));
     });
+
     for (const item of images) {
       if (item.mediaType !== 'gif' || queued.current.has(item.mediaId)) continue;
       queued.current.add(item.mediaId);
@@ -116,6 +126,7 @@ function useGifConversions(images: ImageRecord[]) {
     setProgress(previous => ({ ...previous, [item.mediaId]: { status: 'queued', percent: 0 } }));
     void runQueue();
   };
+
   return { progress, retry };
 }
 
@@ -124,20 +135,24 @@ function App() {
     const saved = Number(localStorage.getItem('image-collector-sidebar-width'));
     return Number.isFinite(saved) && saved >= 310 ? Math.round(saved) : 310;
   });
+
   const [images, setImages] = useState<ImageRecord[]>([]);
   const { progress: gifProgress, retry: retryGif } = useGifConversions(images);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [loadedFolders, setFolders] = useState<FolderRecord[]>();
   const folders = loadedFolders ?? [];
   const [roots, setRoots] = useState<RootRecord[]>([]);
+
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectedHistory, setSelectedHistory] = useState<Set<string>>(new Set());
   const [view, setView] = useState<'pending' | 'history'>('pending');
   const [showFailed, setShowFailed] = useState(true);
+
   const [preview, setPreview] = useState<ImageRecord | null>(null);
   const [previewGifUrl, setPreviewGifUrl] = useState('');
   const [savedPreview, setSavedPreview] = useState<{ url: string; filename: string; mediaId: string } | null>(null);
   const [legacyProgress, setLegacyProgress] = useState<Record<string, number>>({});
+
   const [notice, setNotice] = useState('');
   const [progress, setProgress] = useState<Progress | null>(null);
   const [running, setRunning] = useState(false);
@@ -147,6 +162,7 @@ function App() {
   const [lastRemovedHistory, setLastRemovedHistory] = useState<HistoryRecord[]>([]);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [confirming, setConfirming] = useState(false);
+
   const controller = useRef<AbortController | null>(null);
   const assignmentTimer = useRef<number | null>(null);
   const undoTimer = useRef<number | null>(null);
@@ -167,6 +183,7 @@ function App() {
     setImages(i); setHistory(h); setFolders(f.sort((a, b) => a.order - b.order)); setRoots(r);
     return i;
   };
+
   useEffect(() => {
     void pruneGifCache().catch(() => 0).then(() => refresh());
     const onFocus = () => void refresh();
@@ -179,9 +196,11 @@ function App() {
       if (savedPreviewUrl.current) URL.revokeObjectURL(savedPreviewUrl.current);
     };
   }, []);
+
   const pending = useMemo(() => images.filter(item => showFailed || item.status !== 'failed').sort((a, b) => b.collectedAt - a.collectedAt), [images, showFailed]);
   const historyItems = useMemo(() => history.filter(item => !item.hidden).sort((a, b) => b.downloadedAt - a.downloadedAt), [history]);
   const readyItems = images.filter(item => item.mediaType !== 'gif' || gifProgress[item.mediaId]?.status === 'ready');
+
   let downloadLabel = `Download all (${images.length})`;
   if (readyItems.length < images.length) {
     downloadLabel = `Download ready items (${readyItems.length})`;
@@ -192,6 +211,7 @@ function App() {
   useEffect(() => {
     setPreviewGifUrl('');
     if (preview?.mediaType !== 'gif' || gifProgress[preview.mediaId]?.status !== 'ready') return;
+
     let current = true;
     let objectUrl = '';
     void getGif(preview.mediaId).then(blob => { if (current && blob) { objectUrl = URL.createObjectURL(blob); setPreviewGifUrl(objectUrl); } });
@@ -203,8 +223,10 @@ function App() {
     const folder = folders.find(item => item.id === folderId);
     if (!ids.length) { setNotice('Select images first'); return; }
     if (!folder) { setNotice('That folder is no longer available'); return; }
+
     try {
       await Promise.all(images.filter(item => ids.includes(item.mediaId)).map(item => put('images', { ...item, folderId })));
+
       setSelected(previous => new Set([...previous].filter(id => !ids.includes(id)))); setRecentAssignment(new Set(ids)); setRecentFolderId(folderId);
       if (assignmentTimer.current !== null) clearTimeout(assignmentTimer.current);
       assignmentTimer.current = window.setTimeout(() => { setRecentAssignment(new Set()); setRecentFolderId(null); }, 2200);
@@ -212,12 +234,15 @@ function App() {
       await refresh();
     } catch (error) { setNotice(`Could not assign images: ${String(error)}`); }
   };
+
   const removeImages = async (ids: string[]) => {
     if (running) return;
     const records = images.filter(image => ids.includes(image.mediaId));
     if (!records.length) return;
+
     try {
       await removeImagesFromCollection(records.map(image => image.mediaId));
+
       setSelected(previous => new Set([...previous].filter(id => !ids.includes(id))));
       setLastRemoved(previous => [...previous, ...records]);
       if (undoTimer.current !== null) clearTimeout(undoTimer.current);
@@ -226,13 +251,16 @@ function App() {
       await refresh();
     } catch (error) { setNotice(`Could not remove images: ${String(error)}`); await refresh(); }
   };
+
   const confirmRemoveImages = (ids: string[]) => {
     const count = images.filter(image => ids.includes(image.mediaId)).length;
     if (!count) return;
     setConfirmation({ title: `Remove ${count} image${count === 1 ? '' : 's'} from Collection?`, message: 'This removes them from the collection. Originals on X are unchanged.', confirmLabel: 'Remove', action: () => removeImages(ids) });
   };
+
   const undoRemove = async () => {
     if (!lastRemoved.length) return;
+
     try {
       const restored = await addImages(lastRemoved);
       setLastRemoved([]);
@@ -241,16 +269,20 @@ function App() {
       await refresh();
     } catch (error) { setNotice(`Could not restore images: ${String(error)}`); }
   };
+
   const toggleHistorySelection = (item: HistoryRecord) => setSelectedHistory(previous => {
     const next = new Set(previous);
     if (next.has(item.mediaId)) next.delete(item.mediaId); else next.add(item.mediaId);
     return next;
   });
+
   const removeFromHistory = async (ids: string[]) => {
     const records = historyItems.filter(item => ids.includes(item.mediaId));
     if (!records.length) return;
+
     try {
       await Promise.all(records.map(item => put('history', { ...item, hidden: true })));
+
       setSelectedHistory(previous => new Set([...previous].filter(id => !ids.includes(id))));
       setLastRemovedHistory(previous => [...previous, ...records]);
       if (historyUndoTimer.current !== null) clearTimeout(historyUndoTimer.current);
@@ -259,13 +291,16 @@ function App() {
       await refresh();
     } catch (error) { setNotice(`Could not remove history items: ${String(error)}`); await refresh(); }
   };
+
   const confirmRemoveFromHistory = (ids: string[]) => {
     const count = historyItems.filter(item => ids.includes(item.mediaId)).length;
     if (!count) return;
     setConfirmation({ title: `Remove ${count} item${count === 1 ? '' : 's'} from History?`, message: 'Saved files stay on disk. These items will still count as downloaded when you scan X.', confirmLabel: 'Remove', action: () => removeFromHistory(ids) });
   };
+
   const undoHistoryRemoval = async () => {
     if (!lastRemovedHistory.length) return;
+
     try {
       await Promise.all(lastRemovedHistory.map(item => put('history', { ...item, hidden: false })));
       setLastRemovedHistory([]);
@@ -281,6 +316,7 @@ function App() {
       setNotice('Select a folder before downloading. Click + Add folder under Save to.');
       return;
     }
+
     const abort = new AbortController(); controller.current = abort; setRunning(true); setNotice('');
     try {
       const result = await downloadBatch(readyItems, folders, roots, abort.signal, setProgress);
@@ -292,23 +328,28 @@ function App() {
       setPreview(previous => previous && !remaining.has(previous.mediaId) ? null : previous);
     }
   };
+
   const closeSavedPreview = () => { savedPreviewRequest.current++; if (savedPreviewUrl.current) URL.revokeObjectURL(savedPreviewUrl.current); savedPreviewUrl.current = null; setSavedPreview(null); };
   const openSavedCopy = async (item: HistoryRecord) => {
     const request = ++savedPreviewRequest.current;
+
     const folder = folders.find(candidate => candidate.id === item.folderId) || folders.find(candidate => candidate.name === item.folderName);
     const root = roots.find(candidate => candidate.id === (item.rootId || folder?.rootId));
     if (!root) { setNotice(`Reconnect ${historyLocation(item, folders, roots)} to view this file`); return; }
+
     try {
       if (await root.handle.queryPermission({ mode: 'read' }) !== 'granted' && await root.handle.requestPermission({ mode: 'read' }) !== 'granted') throw new Error('Folder permission was denied');
       let handle = root.handle;
       for (const segment of item.folderPath || folder?.path || []) handle = await handle.getDirectoryHandle(segment);
       const file = await (await handle.getFileHandle(item.filename)).getFile();
       if (request !== savedPreviewRequest.current) return;
+
       closeSavedPreview();
       const url = URL.createObjectURL(file); savedPreviewUrl.current = url;
       setPreview(null); setSavedPreview({ url, filename: item.filename, mediaId: item.mediaId });
     } catch (error) { setNotice(`Could not open ${item.filename}: ${String(error)}`); }
   };
+
   const convertLegacyHistory = async (item: HistoryRecord) => {
     if (legacyProgress[item.mediaId] !== undefined) return;
     const folder = folders.find(candidate => candidate.id === item.folderId);
@@ -347,6 +388,7 @@ function App() {
     if (preview) setPreview(pending[next]);
     else if (savedPreview) void openSavedCopy(historyItems[next]);
   };
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { if (!confirming) setConfirmation(null); setPreview(null); closeSavedPreview(); return; }
@@ -363,13 +405,16 @@ function App() {
   const assignmentBadge = (image: ImageRecord) => {
     const folder = image.folderId ? folders.find(candidate => candidate.id === image.folderId) : folders.find(candidate => candidate.isDefault);
     const text = folder ? destinationLabel(folder, roots) : image.folderId ? 'Missing destination' : 'Choose a folder';
+
     return <span className={`destination-badge${image.folderId ? '' : ' uses-default'}`} title={folder && !image.folderId ? `Will use default folder: ${text}` : text} style={folder ? { '--folder-accent': destinationColor(folder) } as React.CSSProperties : undefined}><span className="destination-dot"/><span className="destination-text">{text}</span></span>;
   };
+
   const imageBorderStyle = (image: ImageRecord) => {
     if (!image.folderId) return undefined;
     const folder = folders.find(candidate => candidate.id === image.folderId);
     return { '--folder-accent': folder ? destinationColor(folder) : '#e97979' } as React.CSSProperties;
   };
+
   const toggleCardSelection = (mediaId: string) => setSelected(previous => {
     const next = new Set(previous);
     if (next.has(mediaId)) next.delete(mediaId); else next.add(mediaId);
@@ -390,7 +435,13 @@ function App() {
         <div className="toolbar-right">{view === 'pending' ? <><label><input type="checkbox" checked={showFailed} onChange={event => setShowFailed(event.target.checked)}/> Show failed</label><button onClick={() => setSelected(new Set(pending.map(item => item.mediaId)))}>Select all</button><button onClick={() => setSelected(new Set())}>Clear</button><button className="remove-selected" disabled={running || !selected.size} onClick={() => confirmRemoveImages([...selected])}>Remove selected</button><span>{selected.size} selected</span></> : <><button onClick={() => setSelectedHistory(new Set(historyItems.map(item => item.mediaId)))}>Select all</button><button onClick={() => setSelectedHistory(new Set())}>Clear</button><button className="remove-selected" disabled={!selectedHistory.size} onClick={() => confirmRemoveFromHistory([...selectedHistory])}>Remove selected</button><span>{selectedHistory.size} selected</span></>}</div>
       </div>
       {view === 'pending' ? <div className={`grid${pending.length ? '' : ' empty-grid'}`}>
-        {pending.map(image => <article key={image.mediaId} className={`card${image.folderId ? ' assigned-folder' : ''}${selected.has(image.mediaId) ? ' selected' : ''}${recentAssignment.has(image.mediaId) ? ' just-assigned' : ''}`} style={imageBorderStyle(image)} draggable onDragStart={event => { const ids = draggedCardIds(image.mediaId, selected); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(CARD_DRAG_TYPE, JSON.stringify(ids)); event.dataTransfer.setData('text/plain', image.mediaId); }} onClick={event => { if ((event.target as Element).closest('button, a, input, label')) return; toggleCardSelection(image.mediaId); }}>
+        {pending.map(image => <article key={image.mediaId} className={`card${image.folderId ? ' assigned-folder' : ''}${selected.has(image.mediaId) ? ' selected' : ''}${recentAssignment.has(image.mediaId) ? ' just-assigned' : ''}`} style={imageBorderStyle(image)} draggable onDragStart={event => {
+          const ids = draggedCardIds(image.mediaId, selected);
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData(CARD_DRAG_TYPE, JSON.stringify(ids));
+          event.dataTransfer.setData('text/plain', image.mediaId);
+          setCardDragPreview(event.currentTarget, event.dataTransfer);
+        }} onClick={event => { if ((event.target as Element).closest('button, a, input, label')) return; toggleCardSelection(image.mediaId); }}>
           <Thumbnail image={image} gifReady={gifProgress[image.mediaId]?.status === 'ready'} playGifSource={image.mediaType === 'gif' && gifProgress[image.mediaId]?.status !== 'ready'}/>
           <div className="card-body"><label><input type="checkbox" checked={selected.has(image.mediaId)} onChange={event => setSelected(previous => { const next = new Set(previous); event.target.checked ? next.add(image.mediaId) : next.delete(image.mediaId); return next; })}/><span>@{image.author}</span></label><div className="card-links"><button type="button" onClick={() => setPreview(image)}>View</button><a href={image.postUrl} target="_blank" rel="noreferrer">Post ↗</a></div></div>
           <div className="card-footer">{assignmentBadge(image)}{image.mediaType === 'gif' && gifProgress[image.mediaId]?.status !== 'ready' && <span className={`gif-status${gifProgress[image.mediaId]?.status === 'error' ? ' error' : ''}`}>{gifProgress[image.mediaId]?.status === 'error' ? <>{gifProgress[image.mediaId].error || 'Conversion failed'} <button onClick={() => retryGif(image)}>Retry</button></> : gifProgress[image.mediaId]?.status === 'converting' ? `Making GIF · ${gifProgress[image.mediaId].percent}%` : 'GIF queued'}</span>}{image.status === 'failed' && <span className="error" title={image.error}>Failed · retry in batch</span>}<button disabled={running} onClick={() => confirmRemoveImages([image.mediaId])}>Remove</button></div>
@@ -418,6 +469,7 @@ function applyStoredTheme(theme: unknown) {
 async function start() {
   try { applyStoredTheme((await chrome.storage.local.get('xTheme')).xTheme); } catch { applyStoredTheme(null); }
   chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.xTheme) applyStoredTheme(changes.xTheme.newValue); });
+
   createRoot(document.getElementById('root')!).render(<App/>);
 }
 void start();

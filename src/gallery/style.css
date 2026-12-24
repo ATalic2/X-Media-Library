@@ -53,7 +53,7 @@
 .folder-collapse svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s ease}
 .folder-collapse[aria-expanded=true] svg{transform:rotate(90deg)}
 .folder-options-button:hover,.folder-options-button[aria-expanded=true]{background:#2b3b42}
-.folder-entry.just-assigned .folder{box-shadow:0 0 0 2px #ff9c63}
+.folder-entry.just-assigned>.folder-row>.folder{box-shadow:0 0 0 2px #ff9c63}
 .folder-menu{display:flex;flex-direction:column;gap:3px;margin:4px 0 10px;padding:6px;border:1px solid #3a4b53;border-radius:8px;background:#192227}
 .folder-menu>button{text-align:left;border:0;background:transparent;font-size:12px}
 .folder-menu>button:hover{background:#2b3b42}
@@ -175,7 +175,7 @@ header p,.muted,.folder-meta,.history-details span,.card-footer,.empty-small,.em
 .root-children,.root-children>.folder-entry.subfolder::before{border-color:var(--ic-outline)}
 .folder,.folder-menu,.subfolder-form,.subfolder-form input{background:var(--gallery-card);color:var(--ic-text);border-color:var(--ic-border)}
 .folder{border-left-color:var(--folder-accent,#596b73)}
-.folder:hover,.folder-entry.just-assigned .folder{border-color:var(--ic-accent)}
+.folder:hover,.folder-entry.just-assigned>.folder-row>.folder{border-color:var(--ic-accent)}
 .folder-target,.folder-options-button,.folder-menu>button{color:var(--ic-text);background:transparent}
 .folder-target:hover,.folder-options-button:hover,.folder-options-button[aria-expanded=true],.folder-menu>button:hover{background:var(--ic-hover)}
 .folder-name,.subfolder-form label,.folder-color-control{color:var(--ic-text)}
@@ -211,6 +211,10 @@ header p,.muted,.folder-meta,.history-details span,.card-footer,.empty-small,.em
 .history-card.selected{border-color:var(--ic-accent);box-shadow:0 0 0 2px var(--ic-accent),0 0 12px color-mix(in srgb,var(--ic-accent) 24%,transparent)}
 .history-card .thumb{cursor:pointer}
 .card .thumb,.card-body,.card-footer{cursor:pointer}
+.card .thumb img,.card .thumb video{-webkit-user-drag:none}
+.card-drag-preview{position:fixed;top:0;left:0;pointer-events:none}
+.folder-row>.folder.drop-target{background:color-mix(in srgb,var(--ic-accent) 22%,var(--ic-bg));border-color:var(--ic-accent);outline:2px solid var(--ic-accent);outline-offset:-2px}
+.folder.drop-target>button{background:transparent}
 .card-links{display:flex;align-items:center;gap:9px;flex:none}
 .card-links button{padding:0;border:0;border-radius:0;background:transparent;color:var(--ic-accent);font-size:12px}
 .card-links button:hover{background:transparent;text-decoration:underline}

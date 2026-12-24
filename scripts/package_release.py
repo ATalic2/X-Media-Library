@@ -21,7 +21,7 @@ for content_script in manifest["content_scripts"]:
 if missing := required.difference(files):
     sys.exit(f"Missing release files: {sorted(missing)}")
 
-for library, license_name in (("gifenc", "LICENSE.md"), ("react", "LICENSE"), ("react-dom", "LICENSE"), ("scheduler", "LICENSE")):
+for library, license_name in (("mediabunny", "LICENSE"), ("gifenc", "LICENSE.md"), ("react", "LICENSE"), ("react-dom", "LICENSE"), ("scheduler", "LICENSE")):
     files[f"licenses/{library}.txt"] = root / "node_modules" / library / license_name
 
 output = root / "release" / f"x-media-library-{tag}.zip"

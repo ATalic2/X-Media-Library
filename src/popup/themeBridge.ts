@@ -10,15 +10,18 @@ function findStore(): ThemeStore | null {
   if (!host) return null;
   const reactKey = Object.keys(host).find(key => key.startsWith('__reactProps$'));
   if (!reactKey) return null;
+
   const queue: unknown[] = [(host as unknown as Record<string, unknown>)[reactKey]];
   const seen = new Set<unknown>();
   for (let checked = 0; queue.length && checked < 80; checked++) {
     const value = queue.shift();
     if (!value || typeof value !== 'object' || seen.has(value)) continue;
     seen.add(value);
+
     const node = value as Record<string, unknown>;
     const store = node.store as ThemeStore | undefined;
     if (typeof store?.getState === 'function') return store;
+
     for (const key of ['children', 'props', 'value']) {
       const child = node[key];
       if (Array.isArray(child)) queue.push(...child);
@@ -31,18 +34,22 @@ function findStore(): ThemeStore | null {
 let store: ThemeStore | null = null;
 let unsubscribe: (() => void) | undefined;
 let lastAccent = '';
+
 function publishAccent(force = false) {
   try {
     const name = store?.getState()?.settings?.local?.themeColor;
     if (typeof name !== 'string' || !themeNames.has(name) || (!force && name === lastAccent)) return;
+
     lastAccent = name;
     window.dispatchEvent(new CustomEvent('image-collector-x-theme', { detail: name }));
   } catch { /* X may replace its settings store while rendering. */ }
 }
+
 function connectStore() {
   try {
     const found = findStore();
     if (!found || found === store) return;
+
     unsubscribe?.();
     store = found;
     unsubscribe = found.subscribe?.(() => publishAccent());
@@ -55,6 +62,7 @@ window.addEventListener('image-collector-theme-ready', () => {
   publishAccent(true);
 });
 connectStore();
+
 const observer = new MutationObserver(records => {
   if (!store || records.some(record => record.target instanceof Element && record.target.id === 'react-root')) connectStore();
 });

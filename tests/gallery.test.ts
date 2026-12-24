@@ -1,12 +1,12 @@
 import 'fake-indexeddb/auto';
 import { afterEach, expect, it, vi } from 'vitest';
-import { addImages, put, saveFolder } from './db';
-import { downloadBatch } from './download';
-import type { ImageRecord } from './types';
+import { addImages, put, saveFolder } from '../src/shared/db';
+import { downloadBatch } from '../src/gallery/download';
+import type { ImageRecord } from '../src/shared/types';
 
-vi.mock('./gif', () => ({ convertMp4ToGif: vi.fn().mockRejectedValue(new Error('Conversion failed')) }));
-vi.mock('./download', async importOriginal => ({
-  ...await importOriginal<typeof import('./download')>(),
+vi.mock('../src/gallery/gif', () => ({ convertMp4ToGif: vi.fn().mockRejectedValue(new Error('Conversion failed')) }));
+vi.mock('../src/gallery/download', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/gallery/download')>(),
   downloadBatch: vi.fn().mockResolvedValue({ done: 1, failed: 0 })
 }));
 
@@ -21,13 +21,15 @@ it('prompts for a folder before downloading ready items and leaves a failed GIF 
     author: 'artist', previewUrl: '', originalUrl: '', collectedAt: 1, folderId: null, status: 'pending'
   };
   await addImages([photo, { ...photo, mediaId: 'gif', format: 'mp4', mediaType: 'gif' }]);
-  await import('./gallery');
+  await import('../src/gallery/gallery');
   const button = (label: string) => [...document.querySelectorAll('button')].find(item => item.textContent === label);
   await vi.waitFor(() => expect(button('Retry')).toBeDefined());
   const download = button('Download ready items (1)');
+
   expect(download?.disabled).toBe(false);
   download!.click();
   await vi.waitFor(() => expect(document.querySelector('.footer-message')?.textContent).toContain('Click + Add folder'));
+
   expect(downloadBatch).not.toHaveBeenCalled();
 
   await put('roots', { id: 'pictures', name: 'Pictures', handle: {} });

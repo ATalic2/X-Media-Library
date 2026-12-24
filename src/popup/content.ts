@@ -1,8 +1,8 @@
-import { collectVisiblePostsUntil, extractPost } from './media';
+import { collectVisiblePostsUntil, extractPost } from './scanPosts';
 import { isAllowedXRoute } from './routes';
 import { collapseXDrawers } from './xDrawers';
 import { scanErrorMessage } from './scanError';
-import type { ImageRecord } from './types';
+import type { ImageRecord } from '../shared/types';
 
 const STYLE = `
 .ic-scan button{font:inherit;cursor:pointer}
@@ -60,6 +60,7 @@ const STYLE = `
 .ic-scan select:focus-visible,.ic-scan button:focus-visible,.ic-scan-option:focus-within{outline-color:var(--ic-accent,#1d9bf0)}
 .ic-scan[hidden],.ic-scan-toggle[hidden]{display:none!important}
 `;
+
 const style = document.createElement('style'); style.textContent = STYLE; document.documentElement.append(style);
 const isAllowedPage = () => isAllowedXRoute(location.href);
 function send(images: ImageRecord[]): Promise<{ added: number; duplicate: number; error?: string }> { return chrome.runtime.sendMessage({ type: 'collect', images }); }
@@ -72,31 +73,38 @@ const extensionName = chrome.runtime.getManifest().name;
 const toggle = document.createElement('button'); toggle.className = 'ic-scan-toggle'; toggle.type = 'button';
 toggle.setAttribute('aria-label', `Open ${extensionName} scan`); toggle.setAttribute('aria-expanded', 'false');
 toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1"/><path d="m4 17 5-5 3 3 3-3 5 5"/></svg>';
+
 const bar = document.createElement('div'); bar.className = 'ic-scan'; bar.id = 'ic-scan-panel'; bar.inert = true; bar.setAttribute('aria-hidden', 'true');
 toggle.setAttribute('aria-controls', bar.id);
 const title = document.createElement('strong'); title.textContent = extensionName;
 const count = document.createElement('select');
 for (const value of [10, 25, 50, 100, 0]) { const option = document.createElement('option'); option.value = String(value); option.textContent = value ? `${value} posts` : 'No limit'; count.append(option); }
+
 function scanOption(input: HTMLInputElement, label: string, description: string) {
   const row = document.createElement('label'); row.className = 'ic-scan-option';
   const copy = document.createElement('span');
   const heading = document.createElement('strong'); heading.textContent = label;
   const detail = document.createElement('small'); detail.textContent = description;
+
   copy.append(heading, detail); row.append(input, copy);
   return row;
 }
+
 const auto = document.createElement('input'); auto.type = 'checkbox';
 const autoLabel = scanOption(auto, 'Auto-scroll', 'Load more posts while scanning');
 const known = document.createElement('input'); known.type = 'checkbox';
 const knownLabel = scanOption(known, 'Stop at saved image', 'Finish the post containing a previous download');
+
 const scanButton = document.createElement('button'); scanButton.className = 'ic-scan-primary'; scanButton.textContent = 'Scan page';
 const stopButton = document.createElement('button'); stopButton.className = 'ic-scan-stop'; stopButton.textContent = 'Stop'; stopButton.hidden = true;
 const summary = document.createElement('p'); summary.className = 'ic-scan-summary';
 const status = document.createElement('span'); status.className = 'ic-scan-status'; status.hidden = true;
+
 const heading = document.createElement('button'); heading.type = 'button'; heading.className = 'ic-scan-header'; heading.setAttribute('aria-label', `Collapse ${extensionName}`);
 heading.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1"/><path d="m4 17 5-5 3 3 3-3 5 5"/></svg>';
 const chevron = document.createElement('span'); chevron.innerHTML = '<svg class="ic-scan-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>';
 heading.append(title, chevron); heading.onclick = () => setScanOpen(false);
+
 const limitRow = document.createElement('div'); limitRow.className = 'ic-scan-limit';
 const limitLabel = document.createElement('span'); limitLabel.textContent = 'Posts to scan'; limitRow.append(limitLabel, count);
 const options = document.createElement('div'); options.className = 'ic-scan-options'; options.append(autoLabel, knownLabel);
@@ -112,15 +120,18 @@ let selectedXAccent: Color | null = null;
 window.addEventListener('image-collector-x-theme', event => {
   const name = (event as CustomEvent<unknown>).detail;
   if (typeof name !== 'string' || !Object.hasOwn(xAccentColors, name)) return;
+
   selectedXAccent = xAccentColors[name];
   syncTheme();
 });
+
 function readColor(value: string): Color | null {
   if (!/^rgba?\(/.test(value)) return null;
   const numbers = value.match(/[\d.]+/g)?.map(Number) || [];
   if (numbers.length < 3 || (numbers.length > 3 && numbers[3] < .95)) return null;
   return [numbers[0], numbers[1], numbers[2]];
 }
+
 const rgb = (color: Color) => `rgb(${color.map(value => Math.round(value)).join(', ')})`;
 const blend = (front: Color, back: Color, amount: number): Color => front.map((value, index) => value * amount + back[index] * (1 - amount)) as Color;
 const luminance = (color: Color) => {
@@ -128,6 +139,7 @@ const luminance = (color: Color) => {
   return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
 };
 const contrast = (a: Color, b: Color) => { const first = luminance(a), second = luminance(b); return (Math.max(first, second) + .05) / (Math.min(first, second) + .05); };
+
 function pageBackground(): Color | null {
   // X changes the page theme at the root. A mounted column can retain its
   // previous background until X rerenders it, so prefer the page itself.
@@ -147,6 +159,7 @@ function syncTheme() {
   const dark = contrast(lightText, background) > contrast(darkText, background);
   const fallbackText = dark ? lightText : darkText;
   const textColor = sampledText && contrast(sampledText, background) >= 4.5 ? sampledText : fallbackText;
+
   let accent: Color = selectedXAccent || [29, 155, 240];
   if (!selectedXAccent) {
     for (const link of document.querySelectorAll('[data-testid="tweetText"] a, [data-testid="sidebarColumn"] a, main a[href]')) {
@@ -156,11 +169,13 @@ function syncTheme() {
       accent = candidate; break;
     }
   }
+
   const originalAccent = accent;
   for (let amount = .1; contrast(accent, background) < 3 && amount <= 1; amount += .1) accent = blend(textColor, originalAccent, amount);
   const theme = [background, textColor, accent].map(rgb).join('|');
   if (theme === lastTheme) return;
   lastTheme = theme;
+
   const colors = {
     '--ic-bg': rgb(background), '--ic-text': rgb(textColor), '--ic-muted': rgb(blend(textColor, background, .55)),
     '--ic-border': rgb(blend(textColor, background, .2)), '--ic-outline': rgb(blend(textColor, background, .35)),
@@ -168,16 +183,20 @@ function syncTheme() {
     '--ic-accent': rgb(accent), '--ic-primary-hover': rgb(blend(textColor, background, .85)),
     '--ic-glow': `rgba(${textColor.join(', ')}, .38)`, '--ic-scheme': dark ? 'dark' : 'light'
   };
+
   for (const element of [bar, toggle]) for (const [name, value] of Object.entries(colors)) element.style.setProperty(name, value);
   void chrome.storage.local.set({ xTheme: colors }).catch(() => {});
 }
+
 window.dispatchEvent(new Event('image-collector-theme-ready'));
 syncTheme();
+
 let themeFrame = 0;
 const scheduleThemeSync = () => {
   if (themeFrame) cancelAnimationFrame(themeFrame);
   themeFrame = requestAnimationFrame(() => { themeFrame = 0; syncTheme(); });
 };
+
 const themeObserver = new MutationObserver(scheduleThemeSync);
 for (const node of [document.documentElement, document.body, document.querySelector('#react-root')?.firstElementChild]) {
   if (node) themeObserver.observe(node, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
@@ -187,6 +206,7 @@ window.addEventListener('focus', scheduleThemeSync);
 function updateScanSummary() {
   autoLabel.classList.toggle('is-selected', auto.checked);
   knownLabel.classList.toggle('is-selected', known.checked);
+
   const limit = Number(count.value);
   summary.textContent = auto.checked
     ? limit ? `Scroll down and scan up to ${limit} posts.` : 'Scroll down and scan until no new posts load.'
@@ -195,6 +215,7 @@ function updateScanSummary() {
   if (!scanButton.disabled) status.hidden = true;
   if (bar.classList.contains('is-open')) syncFloatingPosition();
 }
+
 auto.addEventListener('change', updateScanSummary);
 known.addEventListener('change', updateScanSummary);
 count.addEventListener('change', updateScanSummary);
@@ -206,10 +227,12 @@ function syncFloatingPosition() {
   const chat = document.querySelector<HTMLElement>('[data-testid="chat-drawer-root"]');
   const grokRect = grok?.getBoundingClientRect();
   const chatRect = chat?.getBoundingClientRect();
+
   const headerHeight = grokHeader?.getBoundingClientRect().height || chatRect?.height || 55;
   const size = Math.max(48, Math.min(64, headerHeight));
   const measuredGap = grokRect && chatRect ? chatRect.top - grokRect.bottom : 20;
   const gap = measuredGap >= 0 && measuredGap <= 48 ? measuredGap : 20;
+
   toggle.style.width = `${size}px`; toggle.style.height = `${size}px`;
   if (grokRect?.width && grokRect.height) {
     toggle.style.right = 'auto'; toggle.style.bottom = 'auto';
@@ -223,6 +246,7 @@ function syncFloatingPosition() {
     toggle.style.left = 'auto'; toggle.style.top = 'auto';
     toggle.style.right = '18px'; toggle.style.bottom = '150px';
   }
+
   const buttonRect = toggle.getBoundingClientRect();
   const panelWidth = bar.offsetWidth, panelHeight = bar.offsetHeight;
   const panelLeft = Math.max(8, Math.min(window.innerWidth - panelWidth - 8, buttonRect.right - panelWidth));
@@ -232,6 +256,7 @@ function syncFloatingPosition() {
   bar.style.left = `${panelLeft}px`;
   bar.style.top = `${Math.max(8, Math.min(window.innerHeight - panelHeight - 8, panelTop))}px`;
 }
+
 function setScanOpen(open: boolean) {
   const focusWasInside = bar.contains(document.activeElement);
   bar.classList.toggle('is-open', open); bar.inert = !open; bar.setAttribute('aria-hidden', String(!open));
@@ -239,6 +264,7 @@ function setScanOpen(open: boolean) {
   toggle.setAttribute('aria-label', open ? `${extensionName} scan open` : `Open ${extensionName} scan`);
   if (open) heading.focus(); else if (focusWasInside) toggle.focus();
 }
+
 toggle.onclick = () => {
   if (bar.classList.contains('is-open')) { setScanOpen(false); return; }
   collapseXDrawers();
@@ -247,21 +273,25 @@ toggle.onclick = () => {
 };
 document.addEventListener('pointerdown', event => { if (event.target instanceof Node && !toggle.contains(event.target) && !bar.contains(event.target)) setScanOpen(false); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') setScanOpen(false); });
+
 let stopped = false;
 let wasAllowed = isAllowedPage(); bar.hidden = !wasAllowed; toggle.hidden = !wasAllowed;
 syncFloatingPosition();
 function syncRoute() { const allowed = isAllowedPage(); if (allowed === wasAllowed) return; wasAllowed = allowed; bar.hidden = !allowed; toggle.hidden = !allowed; if (!allowed) { stopped = true; setScanOpen(false); } }
 window.setInterval(() => { syncRoute(); if (isAllowedPage()) syncFloatingPosition(); }, 250);
 window.addEventListener('resize', syncFloatingPosition);
+
 stopButton.onclick = () => { stopped = true; status.textContent = 'Stopping scan…'; };
 scanButton.onclick = async () => {
   if (!isAllowedPage()) return;
+
   syncTheme();
   const shouldScroll = auto.checked;
   const stopAtSaved = known.checked;
   stopped = false; scanButton.disabled = true; scanButton.textContent = 'Scanning…'; stopButton.hidden = false;
   auto.disabled = true; known.disabled = true; count.disabled = true;
   status.hidden = false; status.textContent = 'Starting scan…';
+
   const limit = Number(count.value) || Infinity; const seenPosts = new Set<string>(); const found = new Map<string, ImageRecord>(); let idle = 0, added = 0, duplicate = 0, hitDownloaded: string | null = null;
   try {
     while (!stopped && isAllowedPage() && seenPosts.size < limit) {
@@ -274,16 +304,19 @@ scanButton.onclick = async () => {
         if (reply.error) throw new Error(reply.error);
         downloaded = new Set(reply.mediaIds || []);
       }
+
       const scan = collectVisiblePostsUntil(articles, seenPosts, found, limit, downloaded);
       if (scan.newImages.length) { const saved = await send(scan.newImages); if (saved.error) throw new Error(saved.error); added += saved.added; duplicate += saved.duplicate; }
       status.textContent = `${seenPosts.size} posts · ${found.size} media found · ${added} added`;
       if (scan.stoppedAt) { hitDownloaded = scan.stoppedAt; break; }
       if (!shouldScroll || seenPosts.size >= limit) break;
+
       idle = seenPosts.size === before ? idle + 1 : 0;
       if (idle >= 4) break;
       window.scrollBy(0, window.innerHeight * 0.85);
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
+
     status.textContent = stopped ? `Stopped after ${seenPosts.size} posts · ${added} added` : hitDownloaded ? `Reached a previous download · ${added} added` : `Scanned ${seenPosts.size} posts · ${added} added · ${duplicate} already saved`;
     if (!stopped && isAllowedPage()) {
       const reply: { error?: string } = await chrome.runtime.sendMessage({ type: 'openGallery' });

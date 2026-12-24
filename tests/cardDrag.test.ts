@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draggedCardIds, droppedCardIds } from './cardDrag';
+import { draggedCardIds, droppedCardIds } from '../src/gallery/cardDrag';
 
 describe('card dragging', () => {
   it('drags every selected card when dragging one of them', () => {

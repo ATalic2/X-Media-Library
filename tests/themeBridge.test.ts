@@ -10,11 +10,14 @@ it('publishes X accent changes when its settings store changes', async () => {
   const root = document.createElement('div'); root.id = 'react-root'; root.append(host); document.body.append(root);
   const seen: string[] = [];
   window.addEventListener('image-collector-x-theme', event => seen.push((event as CustomEvent<string>).detail));
-  await import('./themeBridge');
+  await import('../src/popup/themeBridge');
+
   expect(seen).toEqual(['orange500']);
   window.dispatchEvent(new Event('image-collector-theme-ready'));
+
   expect(seen.at(-1)).toBe('orange500');
   themeColor = 'purple500';
   notify();
+
   expect(seen.at(-1)).toBe('purple500');
 });

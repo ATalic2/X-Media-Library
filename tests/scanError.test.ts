@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scanErrorMessage } from './scanError';
+import { scanErrorMessage } from '../src/popup/scanError';
 
 describe('scan errors', () => {
   it('explains an invalidated extension connection', () => {
