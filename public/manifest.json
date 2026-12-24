@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
+  "minimum_chrome_version": "116",
   "name": "X Media Library",
   "version": "1.0.0",
-  "description": "Collect X media, sort it into working folders, and download originals in a batch.",
+  "description": "Save photos, GIFs, and videos from your X Likes and Bookmarks. Organize them into folders and download them to your computer.",
   "permissions": [
-    "storage",
-    "tabs"
+    "storage"
   ],
   "host_permissions": [
     "https://pbs.twimg.com/*",

@@ -3,10 +3,17 @@ import type { ImageRecord } from './shared/types';
 
 async function openGallery() {
   const url = chrome.runtime.getURL('gallery.html');
-  const [existing] = await chrome.tabs.query({ url });
+  const [gallery] = await chrome.runtime.getContexts({
+    contextTypes: [chrome.runtime.ContextType.TAB],
+    documentUrls: [url],
+  });
 
-  if (existing?.id) await chrome.tabs.update(existing.id, { active: true });
-  else await chrome.tabs.create({ url });
+  if (gallery) {
+    await chrome.tabs.update(gallery.tabId, { active: true });
+    await chrome.windows.update(gallery.windowId, { focused: true });
+  } else {
+    await chrome.tabs.create({ url });
+  }
 }
 
 chrome.action.onClicked.addListener(() => { void openGallery(); });

@@ -10,9 +10,17 @@ on:
         description: Existing release tag to build
         required: true
         type: string
+      publish_store:
+        description: Also submit this release to the Chrome Web Store
+        type: boolean
+        default: false
 
 jobs:
   release:
+    if: github.event_name != 'push' || !github.event.deleted
+    concurrency:
+      group: extension-release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -45,3 +53,20 @@ jobs:
             Download **x-media-library-${{ env.RELEASE_TAG }}.zip** from Assets and extract it into a folder you can keep.
             In Chrome, open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`.
             Sign in to X, open [Likes](https://x.com/i/history/likes) or [Bookmarks](https://x.com/i/history), and click the floating picture button to scan.
+
+      - name: Submit the release ZIP to the Chrome Web Store
+        if: github.event_name == 'push' || inputs.publish_store
+        env:
+          EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        run: |
+          for key in EXTENSION_ID PUBLISHER_ID CLIENT_ID CLIENT_SECRET REFRESH_TOKEN; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Set the CHROME_${key} Actions secret in this repository."
+              exit 1
+            fi
+          done
+          npx --yes chrome-webstore-upload-cli@4.0.2 --source "release/x-media-library-${RELEASE_TAG}.zip"

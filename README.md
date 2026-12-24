@@ -25,3 +25,5 @@ You can remove several items from the collection at once and undo the removal fo
 - **Videos** can be saved when the post exposes a direct MP4 URL. Posts that expose only a `blob:` video stream are skipped for video collection.
 
 Collection records, folder handles, assignments, download history, and pending GIF conversions live in the browser’s IndexedDB. The gallery loads ordinary thumbnails from X and releases converted GIF previews when their cards leave the viewport. After a GIF is saved to disk, its temporary conversion is removed from browser storage.
+
+[Privacy policy](PRIVACY.md)
