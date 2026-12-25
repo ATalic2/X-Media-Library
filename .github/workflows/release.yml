@@ -10,22 +10,51 @@ on:
         description: Existing release tag to build
         required: true
         type: string
+      publish_store:
+        description: Also submit this release to the Chrome Web Store
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-release-${{ github.event.deleted && github.run_id || 'publish' }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  release:
+  test:
+    name: Run tests
     if: github.event_name != 'push' || !github.event.deleted
-    concurrency:
-      group: extension-release
-      cancel-in-progress: false
     runs-on: ubuntu-latest
-    env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-    permissions:
-      contents: write
+    outputs:
+      commit: ${{ steps.revision.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          persist-credentials: false
+      - id: revision
+        name: Record the revision under test
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  build:
+    name: Build ZIP
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.test.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -34,12 +63,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Install dependencies
-        run: npm ci
-      - name: Run tests
-        run: npm test
+      - run: npm ci
       - name: Build and verify release ZIP
         run: npm run zip -- "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-zip
+          path: release/x-media-library-${{ env.RELEASE_TAG }}.zip
+          if-no-files-found: error
+          overwrite: true
+
+  github_release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-zip
+          path: release
       - name: Publish tester download
         uses: softprops/action-gh-release@v2
         with:
@@ -51,3 +95,35 @@ jobs:
             Download **x-media-library-${{ env.RELEASE_TAG }}.zip** from Assets and extract it into a folder you can keep.
             In Chrome, open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`.
             Sign in to X, open [Likes](https://x.com/i/history/likes) or [Bookmarks](https://x.com/i/history), and click the floating picture button to scan.
+
+  chrome_store:
+    name: Submit to Chrome Web Store
+    needs: github_release
+    if: github.event_name == 'push' || inputs.publish_store
+    runs-on: ubuntu-latest
+    concurrency:
+      group: chrome-web-store
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-zip
+          path: release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Upload ZIP and submit for review
+        env:
+          EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        run: |
+          for key in EXTENSION_ID PUBLISHER_ID CLIENT_ID CLIENT_SECRET REFRESH_TOKEN; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Set the CHROME_${key} Actions secret in this repository."
+              exit 1
+            fi
+          done
+          npx --yes chrome-webstore-upload-cli@4.0.2 --source "release/x-media-library-${RELEASE_TAG}.zip"
