@@ -237,3 +237,24 @@ header p,.muted,.folder-meta,.history-details span,.card-footer,.empty-small,.em
 .confirm-actions .confirm-danger:hover:not(:disabled){border-color:#d61f2c;background:#d61f2c}
 .folder-collapse{border-radius:0;background:transparent;color:var(--ic-muted)}
 .folder-collapse:hover{background:var(--ic-hover)}
+
+.library-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--ic-border);
+}
+.library-filters input[type=search], .history-retention select {
+  padding: 7px 12px;
+  border: 1px solid var(--ic-outline);
+  border-radius: 999px;
+  background: var(--ic-bg);
+  color: var(--ic-text);
+  font: inherit;
+}
+.library-filters input[type=search] { width: min(100%, 280px); font-size: 14px; }
+.media-filters, .history-retention { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.media-filters button[aria-pressed=true] { background: var(--ic-text); color: var(--ic-bg); border-color: var(--ic-text); }
+.history-retention { margin-inline-start: auto; }
