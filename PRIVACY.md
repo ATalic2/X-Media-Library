@@ -4,6 +4,8 @@ X Media Library is an independent browser extension for collecting and saving me
 
 ## What the extension reads and stores
 
+As X loads Likes or Bookmarks, the extension temporarily keeps clip identifiers, MP4 URLs, and bitrates from those timeline responses in the tab so it can recognize videos during a scan.
+
 When you start a scan, the extension reads posts shown on the selected X page. It stores post and media identifiers, post and media URLs, author handles, collection dates, and media details in your browser profile. It uses these records to show the gallery and recognize previous downloads. Auto-scroll loads additional posts when you enable it.
 
 The extension stores folder access handles, folder names and assignments, saved filenames, download history, and interface preferences locally. It reads theme colors on X to match the gallery to your preferences. GIF conversion takes place on your device. Converted GIFs are cached locally while awaiting download.

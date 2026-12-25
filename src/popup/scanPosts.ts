@@ -1,4 +1,5 @@
 import { clipMediaId, parseMediaUrl, parseVideoUrl } from '../shared/media';
+import { videoUrlFromTimeline } from './videoVariants';
 import type { ImageRecord } from '../shared/types';
 
 function gifUrlFromPoster(value: string) {
@@ -30,7 +31,7 @@ export function extractPost(article: Element): ImageRecord[] {
 
   for (const video of article.querySelectorAll<HTMLVideoElement>('video')) {
     const poster = video.poster;
-    const directUrl = parseVideoUrl(video.currentSrc) || parseVideoUrl(video.src) || parseVideoUrl(video.querySelector('source[src]')?.getAttribute('src') || '') || gifUrlFromPoster(poster);
+    const directUrl = parseVideoUrl(video.currentSrc) || parseVideoUrl(video.src) || parseVideoUrl(video.querySelector('source[src]')?.getAttribute('src') || '') || gifUrlFromPoster(poster) || videoUrlFromTimeline(poster);
     if (!directUrl) continue;
 
     const mediaId = clipMediaId(match[2], directUrl);

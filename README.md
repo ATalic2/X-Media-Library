@@ -22,7 +22,7 @@ You can remove several items from the collection at once and undo the removal fo
 
 - **Photos** download from X’s image server at the original size (`name=orig`).
 - **GIFs** are saved as looping GIF files.
-- **Videos** can be saved when the post exposes a direct MP4 URL. Posts that expose only a `blob:` video stream are skipped for video collection.
+- **Videos** save as MP4s. If the player shows only a stream, the scanner uses the highest-bitrate MP4 listed for that clip in the loaded Likes or Bookmarks data, when available.
 
 Collection records, folder handles, assignments, download history, and pending GIF conversions live in the browser’s IndexedDB. The gallery loads ordinary thumbnails from X and releases converted GIF previews when their cards leave the viewport. After a GIF is saved to disk, its temporary conversion is removed from browser storage.
 

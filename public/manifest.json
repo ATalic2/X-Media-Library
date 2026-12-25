@@ -30,6 +30,16 @@
         "https://x.com/*"
       ],
       "js": [
+        "video.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://x.com/*"
+      ],
+      "js": [
         "theme.js"
       ],
       "run_at": "document_idle",
