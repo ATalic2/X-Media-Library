@@ -1,0 +1,73 @@
+name: Chrome Web Store
+run-name: Chrome Web Store / ${{ inputs.operation }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Choose one store action
+        required: true
+        type: choice
+        options:
+          - Upload ZIP to draft
+          - Submit current draft for review
+      tag:
+        description: GitHub release tag for upload (e.g. v1.0.0). Leave blank for submission.
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chrome-web-store
+  cancel-in-progress: false
+
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download ZIP from GitHub Release
+        if: inputs.operation == 'Upload ZIP to draft'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+){0,3}$ ]]; then
+            echo "::error::Enter the release tag to upload, for example v1.0.0."
+            exit 1
+          fi
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "x-media-library-${RELEASE_TAG}.zip"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: ${{ inputs.operation }}
+        env:
+          OPERATION: ${{ inputs.operation }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        run: |
+          for key in EXTENSION_ID PUBLISHER_ID CLIENT_ID CLIENT_SECRET REFRESH_TOKEN; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Set the CHROME_${key} Actions secret in this repository."
+              exit 1
+            fi
+          done
+          case "$OPERATION" in
+            'Upload ZIP to draft')
+              npx --yes chrome-webstore-upload-cli@4.0.2 upload --source "x-media-library-${RELEASE_TAG}.zip"
+              ;;
+            'Submit current draft for review')
+              if [[ -n "$RELEASE_TAG" ]]; then
+                echo "::error::Leave the tag blank to submit the draft currently in the Chrome Web Store dashboard."
+                exit 1
+              fi
+              npx --yes chrome-webstore-upload-cli@4.0.2 publish --extension-id "$EXTENSION_ID"
+              ;;
+            *) exit 1 ;;
+          esac
