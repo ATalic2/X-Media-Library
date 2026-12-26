@@ -15,7 +15,18 @@ export function matchesLibraryItem(item: ImageRecord | HistoryRecord, search: st
   return [`@${item.author}`, filename, folder()].some(value => value.toLowerCase().includes(search));
 }
 
+export interface DateRange { from: string; to: string }
+
+export function libraryDateBounds({ from, to }: DateRange) {
+  return {
+    start: from ? new Date(`${from}T00:00:00`).getTime() : -Infinity,
+    end: to ? new Date(`${to}T23:59:59.999`).getTime() : Infinity
+  };
+}
+
 interface FilterProps {
+  dateRange: DateRange;
+  onDateRange: (value: DateRange) => void;
   query: string;
   onQuery: (query: string) => void;
   mediaType: MediaFilter;
@@ -24,7 +35,7 @@ interface FilterProps {
   onHistoryDays: (days: HistoryDays) => void;
 }
 
-export function LibraryFilters({ query, onQuery, mediaType, onMediaType, historyDays, onHistoryDays }: FilterProps) {
+export function LibraryFilters({ query, onQuery, mediaType, onMediaType, dateRange, onDateRange, historyDays, onHistoryDays }: FilterProps) {
   return <div className="library-filters">
     <input type="search" aria-label="Search by author, filename, or folder" placeholder="Search by author, filename, or folder"
       value={query} onChange={event => onQuery(event.target.value)}/>
@@ -32,6 +43,15 @@ export function LibraryFilters({ query, onQuery, mediaType, onMediaType, history
       {(Object.keys(filters) as MediaFilter[]).map(type =>
         <button type="button" key={type} aria-pressed={mediaType === type} onClick={() => onMediaType(type)}>{filters[type]}</button>
       )}
+    </div>
+    <div className="date-filters" role="group" aria-label={historyDays === undefined ? 'Date collected' : 'Date downloaded'}>
+      <label>From <input type="date" value={dateRange.from} max={dateRange.to || undefined}
+        onChange={event => onDateRange({ ...dateRange, from: event.target.value })}/></label>
+      <label>To <input type="date" value={dateRange.to} min={dateRange.from || undefined}
+        onChange={event => onDateRange({ ...dateRange, to: event.target.value })}/></label>
+      {(dateRange.from || dateRange.to) && <button type="button" onClick={() => onDateRange({ from: '', to: '' })}>Clear dates</button>}
+      {dateRange.from && dateRange.to && new Date(dateRange.from) > new Date(dateRange.to) &&
+        <span role="status">Choose an end date on or after the start date.</span>}
     </div>
     {historyDays !== undefined && <label className="history-retention">Keep history for
       <select value={historyDays} onChange={event => onHistoryDays(parseHistoryDays(event.target.value))}>

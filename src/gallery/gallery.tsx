@@ -7,7 +7,7 @@ import { FolderSidebar, type Confirmation } from './FolderSidebar';
 import { destinationColor, destinationLabel } from './folderPresentation';
 import { CARD_DRAG_TYPE, draggedCardIds, setCardDragPreview } from './cardDrag';
 import type { FolderRecord, HistoryRecord, ImageRecord, RootRecord } from '../shared/types';
-import { LibraryFilters, matchesLibraryItem, type MediaFilter } from './LibraryFilters';
+import { LibraryFilters, libraryDateBounds, matchesLibraryItem, type MediaFilter } from './LibraryFilters';
 import { useHistoryRetention } from './useHistoryRetention';
 import './style.css';
 
@@ -160,6 +160,7 @@ function App() {
   const [view, setView] = useState<'pending' | 'history'>('pending');
   const [showFailed, setShowFailed] = useState(true);
   const [query, setQuery] = useState('');
+  const [dateRange, setDateRange] = useState({ from: '', to: '' });
   const [mediaType, setMediaType] = useState<MediaFilter>('all');
   const { days, setDays, retainedHistory } = useHistoryRetention(history);
 
@@ -213,20 +214,23 @@ function App() {
   }, []);
 
   const search = query.trim().toLowerCase();
-  const filtering = Boolean(search) || mediaType !== 'all';
+  const { start, end } = useMemo(() => libraryDateBounds(dateRange), [dateRange]);
+  const filtering = Boolean(search || dateRange.from || dateRange.to) || mediaType !== 'all';
   const defaultFolder = folders.find(folder => folder.isDefault);
   const pending = useMemo(() => images.filter(item => {
     if (!showFailed && item.status === 'failed') return false;
+    if (item.collectedAt < start || item.collectedAt > end) return false;
 
     return matchesLibraryItem(item, search, mediaType, () => {
       const folder = item.folderId ? folders.find(folder => folder.id === item.folderId) : defaultFolder;
       return folder ? destinationLabel(folder, roots) : '';
     });
-  }).sort((a, b) => b.collectedAt - a.collectedAt), [images, search, mediaType, folders, roots, defaultFolder, showFailed]);
+  }).sort((a, b) => b.collectedAt - a.collectedAt), [images, search, mediaType, folders, roots, defaultFolder, showFailed, start, end]);
 
   const historyItems = useMemo(() => retainedHistory.filter(item =>
+    item.downloadedAt >= start && item.downloadedAt <= end &&
     matchesLibraryItem(item, search, mediaType, () => historyLocation(item, folders, roots))
-  ), [retainedHistory, search, mediaType, folders, roots]);
+  ), [retainedHistory, search, mediaType, folders, roots, start, end]);
 
   useEffect(() => { setSelected(previous => keepVisibleSelection(previous, pending)); }, [pending]);
   useEffect(() => { setSelectedHistory(previous => keepVisibleSelection(previous, historyItems)); }, [historyItems]);
@@ -467,6 +471,7 @@ function App() {
         <div className="toolbar-right">{view === 'pending' ? <><label><input type="checkbox" checked={showFailed} onChange={event => setShowFailed(event.target.checked)}/> Show failed</label><button onClick={() => setSelected(new Set(pending.map(item => item.mediaId)))}>Select all</button><button onClick={() => setSelected(new Set())}>Clear</button><button className="remove-selected" disabled={running || !selected.size} onClick={() => confirmRemoveImages([...selected])}>Remove selected</button><span>{selected.size} selected</span></> : <><button onClick={() => setSelectedHistory(new Set(historyItems.map(item => item.mediaId)))}>Select all</button><button onClick={() => setSelectedHistory(new Set())}>Clear</button><button className="remove-selected" disabled={!selectedHistory.size} onClick={() => confirmRemoveFromHistory([...selectedHistory])}>Remove selected</button><span>{selectedHistory.size} selected</span></>}</div>
       </div>
       <LibraryFilters query={query} onQuery={setQuery} mediaType={mediaType} onMediaType={setMediaType}
+        dateRange={dateRange} onDateRange={setDateRange}
         historyDays={view === 'history' ? days : undefined} onHistoryDays={setDays}/>
       {view === 'pending' ? <div className={`grid${pending.length ? '' : ' empty-grid'}`}>
         {pending.map(image => <article key={image.mediaId} className={`card${image.folderId ? ' assigned-folder' : ''}${selected.has(image.mediaId) ? ' selected' : ''}${recentAssignment.has(image.mediaId) ? ' just-assigned' : ''}`} style={imageBorderStyle(image)} draggable onDragStart={event => {

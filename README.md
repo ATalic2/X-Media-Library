@@ -16,7 +16,7 @@ X Media Library is a Chromium extension that collects photos, GIFs, and videos f
 3. Click **Download all** to save the collection. Selection controls folder assignment and removal. If some GIFs are converting or need a retry, **Download ready items** saves the available items first.
 4. Successful downloads move to **History**. Click **View** to open the saved file or **Post ↗** to revisit the post on X. Your browser may ask for folder access again after a restart.
 
-Search Collection or History by author, filename, or folder. Choose **Images**, **GIFs**, or **Videos** to narrow the results. **Select all** selects the visible items, and **Download matches** saves the filtered Collection.
+Search Collection or History by author, filename, or folder. Choose **Images**, **GIFs**, or **Videos** to narrow the results. Enter **From** and **To** dates to filter by collection date or download date in the respective tab. Either date can be left open, and both include the entire local day. **Select all** selects the visible items, and **Download matches** saves the filtered Collection.
 
 In History, **Keep history for** defaults to **Forever**. Choose 30, 90, or 365 days to hide older downloads from the gallery and search. Extending the window shows them again. Saved files and duplicate detection are preserved.
 
