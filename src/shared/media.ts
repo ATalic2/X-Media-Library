@@ -32,8 +32,15 @@ export function clipMediaId(postId: string, directUrl: string) {
   return `${postId}:clip:${asset}`;
 }
 
-export function filenameFor(image: Pick<ImageRecord, 'author' | 'mediaId' | 'format'>) {
+export function mediaTypeOf(item: Pick<ImageRecord, 'mediaType' | 'format'>) {
+  if (item.mediaType) return item.mediaType;
+  if (item.format === 'gif') return 'gif';
+  return item.format === 'mp4' ? 'video' : 'image';
+}
+
+export function filenameFor(image: Pick<ImageRecord, 'author' | 'mediaId' | 'format' | 'mediaType'>) {
   const author = image.author.replace(/[^A-Za-z0-9_]/g, '').slice(0, 30) || 'unknown';
   const fileId = image.mediaId.includes(':clip:') ? image.mediaId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 160) : image.mediaId;
-  return `${author}_${fileId}.${image.format === 'jpeg' ? 'jpg' : image.format}`;
+  const format = image.mediaType === 'gif' ? 'gif' : image.format;
+  return `${author}_${fileId}.${format === 'jpeg' ? 'jpg' : format}`;
 }

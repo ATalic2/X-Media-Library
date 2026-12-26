@@ -70,7 +70,7 @@ export async function downloadBatch(items: ImageRecord[], folders: FolderRecord[
         if (!blob) throw new Error('GIF is still converting');
         if (signal.aborted) break;
 
-        const filename = await uniqueFilename(dir, filenameFor({ ...item, format: item.mediaType === 'gif' ? 'gif' : item.format }));
+        const filename = await uniqueFilename(dir, filenameFor(item));
         const file = await dir.getFileHandle(filename, { create: true });
         try { const writer = await file.createWritable(); try { await writer.write(blob); await writer.close(); } catch (error) { await writer.abort(); throw error; } }
         catch (error) { await dir.removeEntry(filename).catch(() => undefined); throw error; }

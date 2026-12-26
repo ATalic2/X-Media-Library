@@ -7,7 +7,12 @@ import { FolderSidebar, type Confirmation } from './FolderSidebar';
 import { destinationColor, destinationLabel } from './folderPresentation';
 import { CARD_DRAG_TYPE, draggedCardIds, setCardDragPreview } from './cardDrag';
 import type { FolderRecord, HistoryRecord, ImageRecord, RootRecord } from '../shared/types';
+import { LibraryFilters, libraryDateBounds, matchesLibraryItem, type MediaFilter } from './LibraryFilters';
+import { Pagination, pageForIndex, useGalleryPage } from './Pagination';
+import { planDownload } from './downloadPlan';
 import './style.css';
+
+const emptyFolders: FolderRecord[] = [];
 
 function historyLocation(item: HistoryRecord, folders: FolderRecord[], roots: RootRecord[]) {
   if (item.rootName) return [item.rootName, ...(item.folderPath || [])].join(' / ');
@@ -46,7 +51,7 @@ function Thumbnail({ image, gifReady = false, playGifSource = false }: { image: 
   return <div ref={ref} className="thumb">{gifReady && gifUrl ? <img src={gifUrl} loading="lazy" alt={`GIF by ${image.author}`}/> : image.mediaType === 'gif' && playGifSource && visible ? <video src={image.originalUrl} poster={image.previewUrl || undefined} preload="metadata" autoPlay loop muted playsInline/> : image.previewUrl ? <img src={image.previewUrl} loading="lazy" alt={`Media by ${image.author}`}/> : visible && image.mediaType === 'video' ? <video src={image.originalUrl} preload="metadata" muted/> : null}{image.mediaType && image.mediaType !== 'image' && <span className="media-type">{image.mediaType === 'gif' ? 'GIF' : 'Video'}</span>}</div>;
 }
 
-function HistoryGallery({ items, folders, roots, selected, onToggle, onRemove, onOpenSaved, onConvertLegacy, legacyProgress }: { items: HistoryRecord[]; folders: FolderRecord[]; roots: RootRecord[]; selected: ReadonlySet<string>; onToggle: (item: HistoryRecord) => void; onRemove: (item: HistoryRecord) => void; onOpenSaved: (item: HistoryRecord) => void; onConvertLegacy: (item: HistoryRecord) => void; legacyProgress: Record<string, number> }) {
+function HistoryGallery({ items, emptyMessage, folders, roots, selected, onToggle, onRemove, onOpenSaved, onConvertLegacy, legacyProgress }: { items: HistoryRecord[]; emptyMessage: string; folders: FolderRecord[]; roots: RootRecord[]; selected: ReadonlySet<string>; onToggle: (item: HistoryRecord) => void; onRemove: (item: HistoryRecord) => void; onOpenSaved: (item: HistoryRecord) => void; onConvertLegacy: (item: HistoryRecord) => void; legacyProgress: Record<string, number> }) {
   return <div className={`history-grid${items.length ? '' : ' empty-grid'}`}>
     {items.map(item => <article className={`history-card${selected.has(item.mediaId) ? ' selected' : ''}`} key={item.mediaId} onClick={event => { if ((event.target as Element).closest('button, a, input, label')) return; onToggle(item); }}>
       <div className="history-thumb"><Thumbnail image={item}/></div>
@@ -57,7 +62,7 @@ function HistoryGallery({ items, folders, roots, selected, onToggle, onRemove, o
       </div>
       <div className="card-footer history-footer"><span className="destination-badge" style={{ '--folder-accent': historyDestinationColor(item, folders) } as React.CSSProperties}><span className="destination-dot"/><span className="destination-text" title={`Saved in ${historyLocation(item, folders, roots)}`}>{historyLocation(item, folders, roots)}</span></span><button onClick={() => onRemove(item)}>Remove</button></div>
     </article>)}
-    {!items.length && <p className="empty">No downloads yet</p>}
+    {!items.length && <p className="empty">{emptyMessage}</p>}
   </div>;
 }
 
@@ -130,6 +135,14 @@ function useGifConversions(images: ImageRecord[]) {
   return { progress, retry };
 }
 
+function keepVisibleSelection(previous: Set<string>, items: { mediaId: string }[]) {
+  if (!previous.size) return previous;
+
+  const visible = new Set(items.map(item => item.mediaId));
+  const next = new Set([...previous].filter(id => visible.has(id)));
+  return next.size === previous.size ? previous : next;
+}
+
 function App() {
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(localStorage.getItem('image-collector-sidebar-width'));
@@ -140,13 +153,16 @@ function App() {
   const { progress: gifProgress, retry: retryGif } = useGifConversions(images);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [loadedFolders, setFolders] = useState<FolderRecord[]>();
-  const folders = loadedFolders ?? [];
+  const folders = loadedFolders ?? emptyFolders;
   const [roots, setRoots] = useState<RootRecord[]>([]);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectedHistory, setSelectedHistory] = useState<Set<string>>(new Set());
   const [view, setView] = useState<'pending' | 'history'>('pending');
   const [showFailed, setShowFailed] = useState(true);
+  const [query, setQuery] = useState('');
+  const [dateRange, setDateRange] = useState({ from: '', to: '' });
+  const [mediaType, setMediaType] = useState<MediaFilter>('all');
 
   const [preview, setPreview] = useState<ImageRecord | null>(null);
   const [previewGifUrl, setPreviewGifUrl] = useState('');
@@ -160,7 +176,7 @@ function App() {
   const [recentFolderId, setRecentFolderId] = useState<string | null>(null);
   const [lastRemoved, setLastRemoved] = useState<ImageRecord[]>([]);
   const [lastRemovedHistory, setLastRemovedHistory] = useState<HistoryRecord[]>([]);
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | 'download' | null>(null);
   const [confirming, setConfirming] = useState(false);
 
   const controller = useRef<AbortController | null>(null);
@@ -197,17 +213,53 @@ function App() {
     };
   }, []);
 
-  const pending = useMemo(() => images.filter(item => showFailed || item.status !== 'failed').sort((a, b) => b.collectedAt - a.collectedAt), [images, showFailed]);
-  const historyItems = useMemo(() => history.filter(item => !item.hidden).sort((a, b) => b.downloadedAt - a.downloadedAt), [history]);
-  const readyItems = images.filter(item => item.mediaType !== 'gif' || gifProgress[item.mediaId]?.status === 'ready');
+  const search = query.trim().toLowerCase();
+  const { start, end } = useMemo(() => libraryDateBounds(dateRange), [dateRange]);
+  const filtering = Boolean(search || dateRange.from || dateRange.to) || mediaType !== 'all';
+  const defaultFolder = folders.find(folder => folder.isDefault);
+  const pending = useMemo(() => images.filter(item => {
+    if (!showFailed && item.status === 'failed') return false;
+    if (item.collectedAt < start || item.collectedAt > end) return false;
 
-  let downloadLabel = `Download all (${images.length})`;
-  if (readyItems.length < images.length) {
-    downloadLabel = `Download ready items (${readyItems.length})`;
-    if (!readyItems.length) {
-      downloadLabel = images.every(item => gifProgress[item.mediaId]?.status === 'error') ? 'GIF conversion failed' : 'Preparing GIFs…';
-    }
-  }
+    return matchesLibraryItem(item, search, mediaType, () => {
+      const folder = item.folderId ? folders.find(folder => folder.id === item.folderId) : defaultFolder;
+      return folder ? destinationLabel(folder, roots) : '';
+    });
+  }).sort((a, b) => b.collectedAt - a.collectedAt), [images, search, mediaType, folders, roots, defaultFolder, showFailed, start, end]);
+
+  const visibleHistory = useMemo(() => history.filter(item => !item.hidden)
+    .sort((a, b) => b.downloadedAt - a.downloadedAt), [history]);
+  const historyItems = useMemo(() => visibleHistory.filter(item =>
+    item.downloadedAt >= start && item.downloadedAt <= end &&
+    matchesLibraryItem(item, search, mediaType, () => historyLocation(item, folders, roots))
+  ), [visibleHistory, search, mediaType, folders, roots, start, end]);
+
+  useEffect(() => { setSelected(previous => keepVisibleSelection(previous, pending)); }, [pending]);
+  useEffect(() => { setSelectedHistory(previous => keepVisibleSelection(previous, historyItems)); }, [historyItems]);
+
+  const collectionPage = useGalleryPage(pending);
+  const savedPage = useGalleryPage(historyItems);
+  const activePage = view === 'pending' ? collectionPage : savedPage;
+  const content = useRef<HTMLElement>(null);
+  const { setPage: setCollectionPage } = collectionPage;
+  const { setPage: setSavedPage } = savedPage;
+
+  useEffect(() => {
+    setCollectionPage(1);
+    setSavedPage(1);
+  }, [search, start, end, mediaType, setCollectionPage, setSavedPage]);
+
+  useEffect(() => {
+    setCollectionPage(1);
+  }, [showFailed, setCollectionPage]);
+
+  useEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [activePage.page, view]);
+
+  const batch = useMemo(() => planDownload(pending, collectionPage.rows, folders,
+    id => gifProgress[id]?.status === 'ready'), [pending, collectionPage.rows, folders, gifProgress]);
+
   useEffect(() => {
     setPreviewGifUrl('');
     if (preview?.mediaType !== 'gif' || gifProgress[preview.mediaId]?.status !== 'ready') return;
@@ -310,16 +362,21 @@ function App() {
     } catch (error) { setNotice(`Could not restore history items: ${String(error)}`); }
   };
 
-  const download = async () => {
-    if (running || !readyItems.length) return;
+  const reviewDownload = () => {
+    if (running || !batch.items.length) return;
     if (!roots.length) {
       setNotice('Select a folder before downloading. Click + Add folder under Save to.');
       return;
     }
 
+    setConfirmation('download');
+  };
+
+  const download = async () => {
+    if (controller.current || !batch.items.length) return;
     const abort = new AbortController(); controller.current = abort; setRunning(true); setNotice('');
     try {
-      const result = await downloadBatch(readyItems, folders, roots, abort.signal, setProgress);
+      const result = await downloadBatch(batch.items, folders, roots, abort.signal, setProgress);
       setNotice(abort.signal.aborted ? `Stopped: ${result.done} saved` : `Done: ${result.done} saved, ${result.failed} failed`);
     } catch (error) { setNotice(String(error)); }
     finally {
@@ -346,6 +403,8 @@ function App() {
 
       closeSavedPreview();
       const url = URL.createObjectURL(file); savedPreviewUrl.current = url;
+      const index = historyItems.findIndex(record => record.mediaId === item.mediaId);
+      if (index >= 0) savedPage.setPage(pageForIndex(index));
       setPreview(null); setSavedPreview({ url, filename: item.filename, mediaId: item.mediaId });
     } catch (error) { setNotice(`Could not open ${item.filename}: ${String(error)}`); }
   };
@@ -385,7 +444,10 @@ function App() {
   const navigatePreview = (direction: -1 | 1) => {
     const next = navigationIndex + direction;
     if (navigationIndex < 0 || next < 0 || next >= navigationLength) return;
-    if (preview) setPreview(pending[next]);
+    if (preview) {
+      collectionPage.setPage(pageForIndex(next));
+      setPreview(pending[next]);
+    }
     else if (savedPreview) void openSavedCopy(historyItems[next]);
   };
 
@@ -421,6 +483,25 @@ function App() {
     return next;
   });
 
+  const reviewingDownload = confirmation === 'download';
+  const dialog = reviewingDownload ? {
+    title: `Download ${batch.label}?`,
+    message: batch.message,
+    confirmLabel: `Download ${batch.label}`
+  } : confirmation;
+
+  const acceptConfirmation = async () => {
+    if (confirmation === 'download') {
+      setConfirmation(null);
+      await download();
+    } else if (confirmation) {
+      setConfirming(true);
+      try { await confirmation.action(); }
+      catch (error) { setNotice(`Could not complete that action: ${String(error)}`); }
+      finally { setConfirming(false); setConfirmation(null); }
+    }
+  };
+
   return <div className="app">
     <header><h1>X Media Library</h1></header>
     <main style={{ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties}>
@@ -430,12 +511,15 @@ function App() {
         setNotice={setNotice} setConfirmation={setConfirmation}
       /> : <aside/>}
     <div className="sidebar-resizer" role="separator" aria-label="Resize folder sidebar" aria-orientation="vertical" aria-valuemin={310} aria-valuemax={Math.max(310, window.innerWidth - 360)} aria-valuenow={sidebarWidth} tabIndex={0} title="Drag to resize folders" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); event.preventDefault(); }} onPointerMove={event => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) return; const left = event.currentTarget.parentElement?.getBoundingClientRect().left || 0; setSidebarWidth(clampSidebarWidth(event.clientX - left)); }} onPointerUp={event => event.currentTarget.releasePointerCapture(event.pointerId)} onPointerCancel={event => event.currentTarget.releasePointerCapture(event.pointerId)} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); setSidebarWidth(width => clampSidebarWidth(width + (event.key === 'ArrowRight' ? 20 : -20))); } else if (event.key === 'Home') { event.preventDefault(); setSidebarWidth(310); } }}/>
-    <section className="content">
-      <div className="toolbar"><div className="tabs"><button className={view === 'pending' ? 'active' : ''} onClick={() => setView('pending')}><span>Collection ({images.length})</span></button><button className={view === 'history' ? 'active' : ''} onClick={() => setView('history')}><span>History ({historyItems.length})</span></button></div>
-        <div className="toolbar-right">{view === 'pending' ? <><label><input type="checkbox" checked={showFailed} onChange={event => setShowFailed(event.target.checked)}/> Show failed</label><button onClick={() => setSelected(new Set(pending.map(item => item.mediaId)))}>Select all</button><button onClick={() => setSelected(new Set())}>Clear</button><button className="remove-selected" disabled={running || !selected.size} onClick={() => confirmRemoveImages([...selected])}>Remove selected</button><span>{selected.size} selected</span></> : <><button onClick={() => setSelectedHistory(new Set(historyItems.map(item => item.mediaId)))}>Select all</button><button onClick={() => setSelectedHistory(new Set())}>Clear</button><button className="remove-selected" disabled={!selectedHistory.size} onClick={() => confirmRemoveFromHistory([...selectedHistory])}>Remove selected</button><span>{selectedHistory.size} selected</span></>}</div>
+    <section className="content" ref={content}>
+      <div className="toolbar"><div className="tabs"><button className={view === 'pending' ? 'active' : ''} onClick={() => setView('pending')}><span>Collection ({images.length})</span></button><button className={view === 'history' ? 'active' : ''} onClick={() => setView('history')}><span>History ({visibleHistory.length})</span></button></div>
+        <div className="toolbar-right">{view === 'pending' ? <><label><input type="checkbox" checked={showFailed} onChange={event => setShowFailed(event.target.checked)}/> Show failed</label><button onClick={() => setSelected(previous => new Set([...previous, ...collectionPage.rows.map(item => item.mediaId)]))}>Select page</button><button onClick={() => setSelected(new Set())}>Clear</button><button className="remove-selected" disabled={running || !selected.size} onClick={() => confirmRemoveImages([...selected])}>Remove selected</button><span>{selected.size} selected</span></> : <><button onClick={() => setSelectedHistory(previous => new Set([...previous, ...savedPage.rows.map(item => item.mediaId)]))}>Select page</button><button onClick={() => setSelectedHistory(new Set())}>Clear</button><button className="remove-selected" disabled={!selectedHistory.size} onClick={() => confirmRemoveFromHistory([...selectedHistory])}>Remove selected</button><span>{selectedHistory.size} selected</span></>}</div>
       </div>
+      <LibraryFilters query={query} onQuery={setQuery} mediaType={mediaType} onMediaType={setMediaType}
+        dateRange={dateRange} onDateRange={setDateRange}
+        dateLabel={view === 'history' ? 'Date downloaded' : 'Date collected'}/>
       {view === 'pending' ? <div className={`grid${pending.length ? '' : ' empty-grid'}`}>
-        {pending.map(image => <article key={image.mediaId} className={`card${image.folderId ? ' assigned-folder' : ''}${selected.has(image.mediaId) ? ' selected' : ''}${recentAssignment.has(image.mediaId) ? ' just-assigned' : ''}`} style={imageBorderStyle(image)} draggable onDragStart={event => {
+        {collectionPage.rows.map(image => <article key={image.mediaId} className={`card${image.folderId ? ' assigned-folder' : ''}${selected.has(image.mediaId) ? ' selected' : ''}${recentAssignment.has(image.mediaId) ? ' just-assigned' : ''}`} style={imageBorderStyle(image)} draggable onDragStart={event => {
           const ids = draggedCardIds(image.mediaId, selected);
           event.dataTransfer.effectAllowed = 'move';
           event.dataTransfer.setData(CARD_DRAG_TYPE, JSON.stringify(ids));
@@ -446,13 +530,14 @@ function App() {
           <div className="card-body"><label><input type="checkbox" checked={selected.has(image.mediaId)} onChange={event => setSelected(previous => { const next = new Set(previous); event.target.checked ? next.add(image.mediaId) : next.delete(image.mediaId); return next; })}/><span>@{image.author}</span></label><div className="card-links"><button type="button" onClick={() => setPreview(image)}>View</button><a href={image.postUrl} target="_blank" rel="noreferrer">Post ↗</a></div></div>
           <div className="card-footer">{assignmentBadge(image)}{image.mediaType === 'gif' && gifProgress[image.mediaId]?.status !== 'ready' && <span className={`gif-status${gifProgress[image.mediaId]?.status === 'error' ? ' error' : ''}`}>{gifProgress[image.mediaId]?.status === 'error' ? <>{gifProgress[image.mediaId].error || 'Conversion failed'} <button onClick={() => retryGif(image)}>Retry</button></> : gifProgress[image.mediaId]?.status === 'converting' ? `Making GIF · ${gifProgress[image.mediaId].percent}%` : 'GIF queued'}</span>}{image.status === 'failed' && <span className="error" title={image.error}>Failed · retry in batch</span>}<button disabled={running} onClick={() => confirmRemoveImages([image.mediaId])}>Remove</button></div>
         </article>)}
-        {!pending.length && <p className="empty">No images yet</p>}
-      </div> : <HistoryGallery items={historyItems} folders={folders} roots={roots} selected={selectedHistory} onToggle={toggleHistorySelection} onRemove={item => confirmRemoveFromHistory([item.mediaId])} onOpenSaved={item => void openSavedCopy(item)} onConvertLegacy={item => void convertLegacyHistory(item)} legacyProgress={legacyProgress}/>}
+        {!pending.length && <p className="empty">{images.length ? 'No matching items' : 'No media yet'}</p>}
+      </div> : <HistoryGallery items={savedPage.rows} emptyMessage={filtering ? 'No matching downloads' : 'No downloads yet'} folders={folders} roots={roots} selected={selectedHistory} onToggle={toggleHistorySelection} onRemove={item => confirmRemoveFromHistory([item.mediaId])} onOpenSaved={item => void openSavedCopy(item)} onConvertLegacy={item => void convertLegacyHistory(item)} legacyProgress={legacyProgress}/>}
+      <Pagination page={activePage.page} total={activePage.total} setPage={activePage.setPage}/>
     </section></main>
-<footer><div className="footer-message" role="status">{notice}{lastRemoved.length > 0 && <button className="undo-button" disabled={running} onClick={() => void undoRemove()}>Undo collection removal</button>}{lastRemovedHistory.length > 0 && <button className="undo-button" onClick={() => void undoHistoryRemoval()}>Undo history removal</button>}</div><div className="footer-actions">{progress && <span>{progress.done}/{progress.total} saved · {progress.failed} failed · {progress.active} active</span>}{running ? <button className="danger" onClick={() => controller.current?.abort()}>Cancel batch</button> : <button className="primary" disabled={!readyItems.length} onClick={() => void download()}>{downloadLabel}</button>}</div></footer>
-    {confirmation && <div className="confirm-overlay" onClick={() => { if (!confirming) setConfirmation(null); }}><div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" onClick={event => event.stopPropagation()}><h2 id="confirm-title">{confirmation.title}</h2><p id="confirm-message">{confirmation.message}</p><div className="confirm-actions"><button autoFocus disabled={confirming} onClick={() => setConfirmation(null)}>Cancel</button><button className="confirm-danger" disabled={confirming} onClick={() => { setConfirming(true); void confirmation.action().catch(error => setNotice(`Could not complete that action: ${String(error)}`)).finally(() => { setConfirming(false); setConfirmation(null); }); }}>{confirmation.confirmLabel}</button></div></div></div>}
+<footer><div className="footer-message" role="status">{notice}{lastRemoved.length > 0 && <button className="undo-button" disabled={running} onClick={() => void undoRemove()}>Undo collection removal</button>}{lastRemovedHistory.length > 0 && <button className="undo-button" onClick={() => void undoHistoryRemoval()}>Undo history removal</button>}</div><div className="footer-actions">{progress && <span>{progress.done}/{progress.total} saved · {progress.failed} failed · {progress.active} active</span>}{running ? <button className="danger" onClick={() => controller.current?.abort()}>Cancel batch</button> : view === 'pending' && <button className="primary" disabled={!batch.items.length} onClick={reviewDownload}>Download</button>}</div></footer>
+    {dialog && <div className="confirm-overlay" onClick={() => { if (!confirming) setConfirmation(null); }}><div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" onClick={event => event.stopPropagation()}><h2 id="confirm-title">{dialog.title}</h2><p id="confirm-message">{dialog.message}</p><div className="confirm-actions"><button autoFocus disabled={confirming} onClick={() => setConfirmation(null)}>Cancel</button><button className={reviewingDownload ? 'primary' : 'confirm-danger'} disabled={confirming || (reviewingDownload && !batch.items.length)} onClick={() => void acceptConfirmation()}>{dialog.confirmLabel}</button></div></div></div>}
     {preview && <div className="modal" onClick={() => setPreview(null)}><div className="modal-panel" onClick={event => event.stopPropagation()}><button className="close" aria-label="Close preview" onClick={() => setPreview(null)}><CloseIcon/></button><PreviewNavigation index={navigationIndex} length={navigationLength} onNavigate={navigatePreview}/>{previewGifUrl ? <img src={previewGifUrl} alt={`GIF by ${preview.author}`}/> : preview.mediaType === 'video' || preview.mediaType === 'gif' ? <video src={preview.originalUrl} controls autoPlay playsInline/> : <img src={preview.originalUrl.replace('name=orig', 'name=large')} alt={`Preview by ${preview.author}`}/>}<p>@{preview.author} · {preview.mediaId}</p></div></div>}
-    {savedPreview && <div className="modal" onClick={closeSavedPreview}><div className="modal-panel" onClick={event => event.stopPropagation()}><button className="close" aria-label="Close saved media" onClick={closeSavedPreview}><CloseIcon/></button><PreviewNavigation index={navigationIndex} length={navigationLength} onNavigate={navigatePreview}/>{savedPreview.filename.toLowerCase().endsWith('.mp4') ? <video src={savedPreview.url} controls autoPlay playsInline/> : <img src={savedPreview.url} alt={savedPreview.filename}/>}<p>{savedPreview.filename}</p></div></div>}
+    {savedPreview && <div className="modal" onClick={closeSavedPreview}><div className="modal-panel" onClick={event => event.stopPropagation()}><button className="close" aria-label="Close saved media" onClick={closeSavedPreview}><CloseIcon/></button><PreviewNavigation index={navigationIndex} length={navigationLength} onNavigate={navigatePreview}/>{savedPreview.filename.toLowerCase().endsWith('.mp4') ? <video src={savedPreview.url} controls autoPlay playsInline/> : <img src={savedPreview.url} alt={savedPreview.filename}/>}<p className="preview-filename" title={savedPreview.filename}>{savedPreview.filename}</p></div></div>}
   </div>;
 }
 
