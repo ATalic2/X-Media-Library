@@ -99,6 +99,12 @@
 .thumb video{width:100%;height:100%;object-fit:contain}
 .media-type{position:absolute;left:8px;bottom:8px;padding:3px 6px;border-radius:4px;background:#101719d9;color:#fff;font-size:11px;font-weight:600}
 .modal-panel video{display:block;max-width:85vw;max-height:calc(95vh - 55px)}
+.preview-filename {
+  contain: inline-size;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .preview-nav{position:absolute;z-index:1;top:50%;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #60737c;border-radius:50%;background:#203037ed;transform:translateY(-50%);box-shadow:0 3px 12px #0009}
 .preview-nav.previous{left:-58px}
 .preview-nav.next{right:-58px}
@@ -246,7 +252,7 @@ header p,.muted,.folder-meta,.history-details span,.card-footer,.empty-small,.em
   padding: 12px 20px;
   border-bottom: 1px solid var(--ic-border);
 }
-.library-filters input[type=search], .date-filters input, .history-retention select {
+.library-filters input[type=search], .date-filters input {
   padding: 7px 12px;
   border: 1px solid var(--ic-outline);
   border-radius: 999px;
@@ -255,17 +261,8 @@ header p,.muted,.folder-meta,.history-details span,.card-footer,.empty-small,.em
   font: inherit;
 }
 .library-filters input[type=search] { width: min(100%, 280px); font-size: 14px; }
-.media-filters, .history-retention { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.library-date-tools {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 10px 16px;
-  max-width: 100%;
-  margin-inline-start: auto;
-}
-.date-range { position: relative; font-size: 13px; }
+.media-filters { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.date-range { position: relative; max-width: 100%; margin-inline-start: auto; font-size: 13px; }
 .date-range-trigger { display: inline-flex; align-items: center; gap: 7px; }
 .date-range-trigger[aria-expanded=true] { border-color: var(--ic-accent); }
 .date-filters {
@@ -286,3 +283,9 @@ header p,.muted,.folder-meta,.history-details span,.card-footer,.empty-small,.em
 .date-filters input { width: 100%; }
 .date-filter-actions { display: flex; align-items: center; justify-content: space-between; }
 .media-filters button[aria-pressed=true] { background: var(--ic-text); color: var(--ic-bg); border-color: var(--ic-text); }
+
+.gallery-pagination { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 8px 16px 20px; }
+.gallery-pagination button { min-width: 32px; padding: 5px 8px; font-size: 13px; }
+.gallery-pagination [aria-current=page] { background: var(--ic-text); color: var(--ic-bg); border-color: var(--ic-text); }
+.gallery-pagination span { color: var(--ic-muted); }
+#confirm-message { white-space: pre-line; }

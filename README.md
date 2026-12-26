@@ -13,12 +13,10 @@ X Media Library is a Chromium extension that collects photos, GIFs, and videos f
 
 1. In the gallery’s **Save to** sidebar, click **+ Add folder**, choose a folder on your computer, and grant access. Existing subfolders appear in the tree. The folder’s **⋯** menu lets you create a subfolder, change its color, or set it as the default destination.
 2. Select items in **Collection** and click their destination folder, or drag a card onto a folder. Items without an assignment use the default folder.
-3. Click **Download all** to save the collection. Selection controls folder assignment and removal. If some GIFs are converting or need a retry, **Download ready items** saves the available items first.
+3. Click **Download** to review the media types and counts before saving. The batch includes ready matches on the current Collection page and ready matches assigned to non-default folders on other pages. Off-page items using the default folder stay in Collection. Checkboxes control folder assignment and removal.
 4. Successful downloads move to **History**. Click **View** to open the saved file or **Post ↗** to revisit the post on X. Your browser may ask for folder access again after a restart.
 
-Search Collection or History by author, filename, or folder. Choose **Images**, **GIFs**, or **Videos** to narrow the results. Open **Date range** on the right and enter **From** and **To** dates to filter by collection date or download date in the respective tab. Either date can be left open, and both include the entire local day. **Select all** selects the visible items, and **Download matches** saves the filtered Collection.
-
-In History, **Keep history for** defaults to **Forever**. Choose 30, 90, or 365 days to hide older downloads from the gallery and search. Extending the window shows them again. Saved files and duplicate detection are preserved.
+Search Collection or History by author, filename, or folder. Choose **Images**, **GIFs**, or **Videos** to narrow the results. Open **Date range** on the right and enter **From** and **To** dates to filter by collection date or download date in the respective tab. Either date can be left open, and both include the entire local day. Both tabs show 30 items per page. **Select page** adds the current page to your selection. You can continue selecting on other pages.
 
 You can remove several items from the collection at once and undo the removal for a short time. Removing a folder from the sidebar keeps its files on disk.
 

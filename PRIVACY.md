@@ -14,7 +14,7 @@ The extension stores folder access handles, folder names and assignments, saved 
 
 Scanning and auto-scrolling interact with X. Displaying previews, converting GIFs, downloading media, and displaying gallery fonts can request files from X's servers. Following a post link opens X. The extension has no developer-operated backend, analytics, or advertising. It does not send your collection, folder information, or download history to the developer or sell user data.
 
-Downloads are written to folders you select and grant access to. Removing a Collection item removes its pending record. Removing an item from History hides it and retains the local record for duplicate detection. The optional History time window controls which downloads appear in the gallery and search. Older records stay local for duplicate detection. Uninstalling the extension clears its browser storage. Files already saved in your folders remain until you delete them.
+Downloads are written to folders you select and grant access to. Removing a Collection item removes its pending record. Removing an item from History hides it and retains the local record for duplicate detection. Uninstalling the extension clears its browser storage. Files already saved in your folders remain until you delete them.
 
 ## Limited Use
 

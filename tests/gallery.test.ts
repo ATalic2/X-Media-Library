@@ -24,7 +24,7 @@ it('prompts for a folder before downloading ready items and leaves a failed GIF 
   await import('../src/gallery/gallery');
   const button = (label: string) => [...document.querySelectorAll('button')].find(item => item.textContent === label);
   await vi.waitFor(() => expect(button('Retry')).toBeDefined());
-  const download = button('Download ready items (1)');
+  const download = button('Download');
 
   expect(download?.disabled).toBe(false);
   download!.click();
@@ -37,5 +37,9 @@ it('prompts for a folder before downloading ready items and leaves a failed GIF 
   window.dispatchEvent(new Event('focus'));
   await vi.waitFor(() => expect(document.querySelector('.folder-name')?.textContent).toBe('Pictures'));
   download!.click();
+  await vi.waitFor(() => expect(button('Download 1 image')).toBeDefined());
+  expect(document.querySelector('#confirm-message')?.textContent).toContain('1 GIF still awaiting conversion');
+  expect(downloadBatch).not.toHaveBeenCalled();
+  button('Download 1 image')!.click();
   await vi.waitFor(() => expect(vi.mocked(downloadBatch).mock.calls[0]?.[0]).toEqual([photo]));
 });

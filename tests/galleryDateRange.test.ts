@@ -43,8 +43,8 @@ it('filters by inclusive local collection or download dates, with either endpoin
   button('Done').click();
   await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
   expect(document.activeElement).toBe(trigger);
-  expect(button('Download matches (2)')).toBeTruthy();
-  button('Select all').click();
+  expect(button('Download')).toBeTruthy();
+  button('Select page').click();
   await vi.waitFor(() => expect(document.querySelectorAll('.card.selected')).toHaveLength(2));
 
   button('History (2)').click();
@@ -63,5 +63,4 @@ it('filters by inclusive local collection or download dates, with either endpoin
   expect(trigger.textContent).toBe('Date range');
   trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await vi.waitFor(() => expect(document.querySelector('.date-filters')).toBeNull());
-  expect(document.querySelector('.history-retention select')).toHaveProperty('value', '0');
 });
